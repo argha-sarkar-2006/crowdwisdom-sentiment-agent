@@ -1,0 +1,11 @@
+pandas>=2.2
+numpy>=1.26
+scikit-learn>=1.4
+plotly>=5.20
+yfinance>=0.2.40
+apify-client>=1.7
+exa-py>=1.0
+python-dotenv>=1.0
+# Real sentiment scoring (not needed for --demo):
+# transformers>=4.40
+# torch>=2.2
