@@ -9,8 +9,8 @@ tickers by mentions, sentiment and direction for each exchange.
 
 | Exchange | Assets (5 each) | Social sources (2 each) |
 |---|---|---|
-| Hong Kong (HKEX) | Tencent, Alibaba, Meituan, Xiaomi, HSBC | _fill in: e.g. LIHKG + Telegram_ |
-| South Korea (KRX) | Samsung, SK Hynix, NAVER, Kakao, Hyundai | _fill in: e.g. Naver Finance + Telegram_ |
+| Hong Kong (HKEX) | Tencent, Alibaba, Meituan, Xiaomi, HSBC | LIHKG + Telegram |
+| South Korea (KRX) | Samsung, SK Hynix, NAVER, Kakao, Hyundai | Naver Finance 종목토론실 + Telegram |
 
 News for every asset comes from Exa (last 10 days).
 
@@ -43,16 +43,20 @@ cp .env.example .env         # add APIFY_TOKEN and EXA_API_KEY
 python main.py               # live run
 ```
 
-Before a live run, set the Apify actor IDs (and each actor's `run_input`) in `config.py`.
+Actor IDs and each actor's `run_input` live in `config.py`. One live run costs roughly $3 of Apify credit
+(the free plan includes $5/month).
 
 ## Apify actors used
 
-| Exchange | Source | Actor ID |
-|---|---|---|
-| HKEX | | |
-| HKEX | | |
-| KRX | | |
-| KRX | | |
+| Exchange | Source | Actor ID | Input used |
+|---|---|---|---|
+| HKEX | LIHKG | [`claude_code_reviewer/lihkg-scraper-en`](https://apify.com/claude_code_reviewer/lihkg-scraper-en) | keyword search, last 10 days, 30 threads per asset |
+| HKEX | Telegram | [`lofomachines/telegram-keyword-search-scraper`](https://apify.com/lofomachines/telegram-keyword-search-scraper) | keyword mode, region hk / zh, 25 posts per keyword |
+| KRX | Naver Finance | [`hgservices/naver-stock-discussion-scraper`](https://apify.com/hgservices/naver-stock-discussion-scraper) | stock code, last 10 days, 120 posts per stock |
+| KRX | Telegram | [`lofomachines/telegram-keyword-search-scraper`](https://apify.com/lofomachines/telegram-keyword-search-scraper) | keyword mode, region kr / ko, 25 posts per keyword |
+
+Each actor names its fields differently (`created_at` / `date` / `writtenAt`, Telegram reactions as an
+emoji map, Naver "notice" rows); `src/social.py` maps them all to one post schema.
 
 ## Design choices
 

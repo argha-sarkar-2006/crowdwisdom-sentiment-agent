@@ -1,6 +1,7 @@
 """Central configuration: exchanges, tickers, social sources and pipeline settings."""
 
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 
 LOOKBACK_DAYS = 10  # social + news window required by the assessment
 
@@ -31,9 +32,34 @@ class Exchange:
     sources: list[SocialSource] = field(default_factory=list)
 
 
-def _default_input(asset: Asset) -> dict:
-    """Generic run_input. Replace per actor once you've chosen one on the Apify Store."""
-    return {"searchTerms": asset.keywords, "maxItems": 200}
+def _since(fmt: str) -> str:
+    return (datetime.now(timezone.utc) - timedelta(days=LOOKBACK_DAYS)).strftime(fmt)
+
+
+def _names(asset: Asset) -> list[str]:
+    """Word keywords only: bare codes like "0700" are too noisy for open search."""
+    return [k for k in asset.keywords if not k.isdigit()]
+
+
+# Budget per run (Apify free plan = $5/month): roughly $0.6 LIHKG + $1.0 Telegram + $1.5 Naver.
+
+# https://apify.com/claude_code_reviewer/lihkg-scraper-en  (keyword search over thread titles)
+def _lihkg_input(asset: Asset) -> dict:
+    return {"mode": "search", "keywords": _names(asset), "order": "desc_create_time",
+            "dateFrom": f"{LOOKBACK_DAYS}d", "maxItems": 30}
+
+
+# https://apify.com/lofomachines/telegram-keyword-search-scraper  (public channel posts)
+def _telegram_input(country: str, lang: str):
+    def build(asset: Asset) -> dict:
+        return {"mode": "keyword", "keywords": _names(asset), "afterDate": _since("%Y-%m-%d"),
+                "maxResultsPerKeyword": 25, "countryCode": country, "languageCode": lang}
+    return build
+
+
+# https://apify.com/hgservices/naver-stock-discussion-scraper  (종목토론실 boards)
+def _naver_input(asset: Asset) -> dict:
+    return {"stocks": [asset.ticker.split(".")[0]], "dateFrom": _since("%Y-%m-%d"), "maxResults": 120}
 
 
 EXCHANGES: list[Exchange] = [
@@ -50,9 +76,9 @@ EXCHANGES: list[Exchange] = [
             Asset("0005.HK", "HSBC", ["滙豐", "匯豐", "0005", "HSBC"]),
         ],
         sources=[
-            # TODO: choose 2 sources from the brief (LIHKG, Futu/Moomoo, AAStocks/ETNet, Telegram)
-            SocialSource("LIHKG", actor_id="REPLACE_WITH_APIFY_ACTOR_ID", build_input=_default_input),
-            SocialSource("Telegram", actor_id="REPLACE_WITH_APIFY_ACTOR_ID", build_input=_default_input),
+            SocialSource("LIHKG", actor_id="claude_code_reviewer/lihkg-scraper-en", build_input=_lihkg_input),
+            SocialSource("Telegram", actor_id="lofomachines/telegram-keyword-search-scraper",
+                         build_input=_telegram_input("hk", "zh")),
         ],
     ),
     Exchange(
@@ -68,9 +94,10 @@ EXCHANGES: list[Exchange] = [
             Asset("005380.KS", "Hyundai Motor", ["현대차", "현대자동차", "005380"]),
         ],
         sources=[
-            # TODO: choose 2 sources from the brief (Naver Finance, Daum, KakaoTalk/Telegram, Blind)
-            SocialSource("Naver Finance", actor_id="REPLACE_WITH_APIFY_ACTOR_ID", build_input=_default_input),
-            SocialSource("Telegram", actor_id="REPLACE_WITH_APIFY_ACTOR_ID", build_input=_default_input),
+            SocialSource("Naver Finance", actor_id="hgservices/naver-stock-discussion-scraper",
+                         build_input=_naver_input),
+            SocialSource("Telegram", actor_id="lofomachines/telegram-keyword-search-scraper",
+                         build_input=_telegram_input("kr", "ko")),
         ],
     ),
 ]

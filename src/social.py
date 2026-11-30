@@ -15,13 +15,16 @@ POST_COLUMNS = ["ts_utc", "exchange", "ticker", "source", "text",
 
 # Actors name their output fields differently; try these keys in order.
 FIELD_ALIASES = {
-    "ts_utc": ["timestamp", "createdAt", "created_at", "date", "postedAt", "publishedAt", "time"],
-    "text": ["text", "content", "body", "message", "title", "fullText"],
-    "likes": ["likes", "likeCount", "like_count", "favoriteCount", "upvotes", "reactions"],
-    "reposts": ["reposts", "retweetCount", "shares", "shareCount", "forwards", "replies", "commentCount"],
-    "views": ["views", "viewCount", "view_count", "impressions"],
-    "followers": ["followers", "authorFollowers", "followerCount", "subscribers"],
-    "url": ["url", "link", "postUrl"],
+    # LIHKG: created_at, own_text/title, like_count, reply_count, thread_url
+    # Telegram: date, text, reactions {emoji: n}, view_count, channel_info.subscribers, source_url
+    # Naver: writtenAt, title + text, likes, views, url
+    "ts_utc": ["writtenAt", "created_at", "createdAt", "date", "timestamp", "postedAt", "publishedAt"],
+    "text": ["own_text", "text", "content", "body", "title", "fullText"],
+    "likes": ["likes", "like_count", "likeCount", "favoriteCount", "upvotes", "reactions"],
+    "reposts": ["reposts", "reply_count", "retweetCount", "shares", "forwards", "commentCount"],
+    "views": ["views", "view_count", "viewCount", "impressions"],
+    "followers": ["followers", "subscribers", "authorFollowers", "followerCount"],
+    "url": ["url", "thread_url", "source_url", "link", "postUrl"],
 }
 
 
@@ -39,7 +42,13 @@ def _pick(item: dict, keys: list[str], default=None):
 def normalise(items: list[dict], exchange: str, ticker: str, source: str) -> pd.DataFrame:
     rows = []
     for it in items:
+        if it.get("type") == "notice":  # Naver's "no posts / unknown stock" rows
+            continue
         row = {col: _pick(it, aliases) for col, aliases in FIELD_ALIASES.items()}
+        if isinstance(row["likes"], dict):  # Telegram reactions: {"👍": 42, "🔥": 3}
+            row["likes"] = sum(v for v in row["likes"].values() if isinstance(v, (int, float)))
+        if it.get("title") and row["text"] != it["title"] and it.get("writtenAt"):
+            row["text"] = f'{it["title"]}\n{row["text"]}'  # Naver titles carry much of the sentiment
         row.update(exchange=exchange, ticker=ticker, source=source)
         rows.append(row)
     df = pd.DataFrame(rows, columns=POST_COLUMNS)
